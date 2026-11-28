@@ -7,6 +7,9 @@ import { buildLanterns, controlLanterns } from './lanterns.js';
 import { createModelSurfaces, applyModelWeather } from './model-weather.js';
 import { setupBilliards } from '../assets/billiards.js';
 import { getOffice } from '../assets/office-content.js';
+import { createSwargGates } from './swarg-gate.js';
+import { setupGateTravel } from './swarg-travel.js';
+
 
 export function build({ grid }) {
   buildIsland(grid, ISLAND, {
@@ -107,14 +110,16 @@ export function build({ grid }) {
     },
     spots: () => [{ x: 0, z: JETTY.z1 - 1 }],
   };
+  const swargGates = createSwargGates();
+
   return {
-    planes: [house, grounds, roof, ...cameraWalls, boat, lanterns.group, rainwater.group, pond], obstacles: collisions,
-    hotspots, sites: [upperFloor, outer, modelSurfaces, cameraCollision], bakes: lanterns.bakes,
-    named: { modelRoofPicking: true, weatherModels: [house, roof, ...cameraWalls, grounds.getObjectByName('Cattle shed'), boat], doors, outer, updateGrazing, roofTopAt, roofBlocksView, rainwater, tvDisplay, mirror, studyLamp, photoFrames, libraryPaintingFrames, setLanternBrightness: lanterns.setBrightness },
+    planes: [house, grounds, roof, ...cameraWalls, boat, lanterns.group, rainwater.group, pond, ...swargGates.planes], obstacles: collisions,
+    hotspots, sites: [upperFloor, outer, modelSurfaces, cameraCollision, swargGates.site], bakes: lanterns.bakes,
+    named: { modelRoofPicking: true, weatherModels: [house, roof, ...cameraWalls, grounds.getObjectByName('Cattle shed'), boat], doors, outer, updateGrazing, roofTopAt, roofBlocksView, rainwater, tvDisplay, mirror, studyLamp, photoFrames, libraryPaintingFrames, setLanternBrightness: lanterns.setBrightness, swargGates },
   };
 }
 
-export function setup({ stage, world, nav, player, rig, weatherFx }) {
+export function setup({ stage, world, nav, player, rig, weatherFx, sound, config }) {
   applyModelWeather(world.weatherModels, world.materials.uniforms);
   const updateLanterns = controlLanterns(stage, world);
   const updateMirror = createMirrorView(stage, world.mirror);
@@ -124,6 +129,7 @@ export function setup({ stage, world, nav, player, rig, weatherFx }) {
   let previousView = null;
   const doors = new Map(world.doors.map(door => [door.id, door]));
   const billiards = setupBilliards();
+  const travel = setupGateTravel({stage, world, player, rig, sound});
   const interactionTargets = world.doors.map(({ id, at, floor }) => ({
     id, at, floor, name: 'Door', en: 'Door', icon: 'portal', range: 1.45,
   }));
@@ -132,6 +138,7 @@ export function setup({ stage, world, nav, player, rig, weatherFx }) {
     at: [BILLIARDS.x * HOUSE_SCALE, BILLIARDS.z * HOUSE_SCALE],
     floor: 0.46, range: 1.8,
   });
+  interactionTargets.push(...world.swargGates.targets);
   const seats = { oonjal: OONJAL, sofa: SOFA };
   BALCONY_SEATS.forEach((seat, index) => {
     const id = 'balcony-chair-' + index;
@@ -154,10 +161,12 @@ export function setup({ stage, world, nav, player, rig, weatherFx }) {
     });
   });
   return {
+    ...travel,
     interactionTargets,
     get officeOpen() { return !!officeMonitor?.open || !!billiards?.open; },
-    handlesInteraction: id => id === 'skills' || Object.hasOwn(seats, id),
+    handlesInteraction: id => id === 'skills' || Object.hasOwn(seats, id) || id.startsWith('swarg-'),
     interact(id) {
+      if (travel.interact(id)) return true;
       if (id === 'billiards') { billiards?.showModal(); return true; }
       const door = doors.get(id);
       if (door) {
@@ -210,7 +219,8 @@ export function setup({ stage, world, nav, player, rig, weatherFx }) {
       display.material.needsUpdate = true;
       display.visible = !!map;
     },
-    update(dt, elapsed) {
+    update(dt, elapsed, now) {
+      travel.update(dt, elapsed);
       world.updateGrazing(elapsed);
       for (const door of doors.values()) for (const { hinge, openAngle } of door.leaves) {
         const target = door.open ? openAngle : 0;

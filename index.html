@@ -14,12 +14,30 @@
 <link rel="icon" href="assets/aswin-world.svg">
 <link rel="stylesheet" href="engine/style.css">
 <link rel="stylesheet" href="assets/portfolio.css">
-<script type="importmap">{"imports":{
-  "three":"./vendor/three/three.module.min.js",
-  "@engine/":"./engine/",
-  "@world/":"./world/",
-  "@config":"./home.config.js"
-}}</script>
+<style>#hud{transition:opacity .7s}.gate-flight #hud{opacity:0;pointer-events:none}body::after{content:"";position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 #15110f,inset 0 0 #15110f;transition:box-shadow .8s;z-index:1000}.gate-flight body::after{box-shadow:inset 0 6vh #15110f,inset 0 -6vh #15110f}html::after{content:"";position:fixed;inset:0;z-index:20000;pointer-events:none;opacity:0;background:radial-gradient(ellipse,#fffdf4,#ffedbf);transition:opacity .4s}html.gate-light::after{opacity:1;pointer-events:auto}html.gate-arrival::after{transition-duration:1.4s}.gate-arrival #loading{visibility:hidden}</style>
+<script>
+const swargaPreview = new URLSearchParams(location.search).get('world') === 'swarga';
+const arrivalURL = new URL(location.href);
+if (arrivalURL.searchParams.has('arrive')) {
+  document.documentElement.classList.add('gate-light','gate-arrival');
+  arrivalURL.searchParams.delete('arrive');
+  history.replaceState(history.state,'',arrivalURL);
+  function reveal() {
+    if (!window.__home && !window.__homeStartupError) return requestAnimationFrame(reveal);
+    setTimeout(()=>document.documentElement.classList.remove('gate-light'),500);
+  }
+  requestAnimationFrame(reveal);
+}
+const worldImports = document.createElement('script');
+worldImports.type = 'importmap';
+worldImports.textContent = JSON.stringify({ imports: {
+  'three': './vendor/three/three.module.min.js',
+  '@engine/': './engine/',
+  '@world/': swargaPreview ? './world/swarga/' : './world/',
+  '@config': swargaPreview ? './world/swarga/preview-config.js' : './home.config.js',
+}});
+document.currentScript.after(worldImports);
+</script>
 <link rel="stylesheet" href="assets/office.css">
 </head>
 <body>
@@ -179,10 +197,11 @@ if (location.protocol === 'file:') {
 }
 </script>
 <noscript><style>#world,#hud,#loading{display:none}#pages,#pages .page{display:block}</style></noscript>
-<script type="module" src="assets/portfolio.js"></script>
-<script type="module" src="assets/office.js"></script>
-<script type="module" src="assets/tv.js"></script>
 <script type="module" src="engine/ui/loading-logo.js"></script>
-<script type="module" src="engine/main.js"></script>
+<script type="module">
+if (swargaPreview) await import('./world/swarga/preview.js');
+else await Promise.all([import('./assets/portfolio.js'), import('./assets/office.js'), import('./assets/tv.js')]);
+await import('./engine/main.js');
+</script>
 </body>
 </html>
